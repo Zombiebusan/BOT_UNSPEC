@@ -47,6 +47,19 @@ test('visual endpoint client sends bearer auth and validates the request id and 
   assert.equal(mocked.mock.callCount(), 1);
 });
 
+test('performance uses the latest prior snapshot across month boundaries and renders zero balances', () => {
+  const decLive = { ...live, date: '2026-12-07' };
+  const daily = { '2026-11-30': { ANT: 321 }, '2026-11-28': { ANT: 123 }, '2026-12-07': { ANT: 999 } };
+  const performance = visualSvg('performance', { ...history, daily }, decLive);
+  assert.match(performance, /x="520" y="191"[^>]*>2026-11-30</);
+  assert.match(performance, /x="520" y="396"[^>]*>321</); // MAKASSAR
+  assert.match(performance, /x="520" y="252"[^>]*>0</); // BONE: no tickets, not missing
+  assert.match(performance, /x="520" y="540"[^>]*>321</); // regional
+  assert.match(visualSvg('performance', { ...history, daily: {} }, decLive), /x="520" y="540"[^>]*>—</);
+  const exact = { ...decLive, previous: snapshotFromWorkzoneCounts({ ...counts, ANT: 42 }, '2026-12-06') };
+  assert.match(visualSvg('performance', { ...history, daily }, exact), /x="520" y="191"[^>]*>2026-12-06</);
+});
+
 test('seven captures contain real labelled series, valid PNGs and matching captions', async () => {
   const frozen = validateVisualHistory(structuredClone(history), live, history.requestId);
   for (const key of VISUAL_KEYS) {

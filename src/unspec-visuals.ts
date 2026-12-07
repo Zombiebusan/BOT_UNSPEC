@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { outlineImageText } from './image-font.js';
 import { BRANCHES, MASTER } from './master.js';
 import type { PhotoMessage } from './messages.js';
-import { InputError, type Snapshot } from './report.js';
+import { InputError, previousDate } from './report.js';
 import type { Config } from './config.js';
 import type { LiveUnspecReport } from './unspec-api.js';
 import { UNSPEC_SERVICE_AREAS } from './unspec-service-areas.js';
@@ -149,19 +149,30 @@ export function visualSvg(key: VisualKey, history: VisualHistory, live: LiveUnsp
     card(c, 752, 145, 716, 120, 'TARGET', '0,10%', 'Basis pelanggan dashboard');
     chart(c, month, 32, 286, 1436, 530, '#18364b', 'Tren Bulanan Sulbagsel');
   } else if (key === 'performance') {
-    const rows = BRANCHES.map(branch => ({ branch, current: live.snapshot.branches[branch], old: live.previous?.branches[branch] }));
+    // The dashboard compares against the latest saved snapshot before H, not necessarily yesterday.
+    const savedDate = Object.keys(history.daily).filter(date => date < live.date).sort().at(-1);
+    const exactDate = previousDate(live.date);
+    const exact = live.previous && (!savedDate || exactDate >= savedDate) ? live.previous : null;
+    const comparisonDate = exact ? exactDate : savedDate;
+    const saved = savedDate ? history.daily[savedDate] : undefined;
+    const rows = BRANCHES.map(branch => ({
+      branch, current: live.snapshot.branches[branch],
+      old: exact ? exact.branches[branch].saldo : saved ? series.sum(saved, series.branchCodes(branch)) : null,
+    }));
     const headers = ['BRANCH', 'SALDO H', 'H-1', 'LIS PELANGGAN', 'TARGET', 'REAL H', 'ACHIEVED'];
     const x = [45, 345, 520, 680, 935, 1105, 1300];
-    c.rect(32, 145, 1436, 60, theme.ink, 8);headers.forEach((header, index) => c.text(header, x[index]!, 181, 16, '#fff', true));
+    c.rect(32, 145, 1436, 60, theme.ink, 8);
+    headers.forEach((header, index) => c.text(header, x[index]!, index === 2 && comparisonDate ? 171 : 181, 16, '#fff', true));
+    if (comparisonDate) c.text(comparisonDate, x[2]!, 191, 13, '#d0dfe9');
     rows.forEach(({ branch, current, old }, index) => {
       const y = 205 + index * 72, rate = current.saldo / current.lis * 100;
       c.rect(32, y, 1436, 72, index % 2 ? '#fff' : '#eaf0f6');
-      [branch, integer.format(current.saldo), old ? integer.format(old.saldo) : '—', integer.format(current.lis), integer.format(Math.floor(current.lis / 1000)), percentage(rate), percentage(rate === 0 ? 100 : Math.min(100, .1 / rate * 100))]
+      [branch, integer.format(current.saldo), old === null ? '—' : integer.format(old), integer.format(current.lis), integer.format(Math.floor(current.lis / 1000)), percentage(rate), percentage(rate === 0 ? 100 : Math.min(100, .1 / rate * 100))]
         .forEach((value, column) => c.text(value, x[column]!, y + 47, 21, column === 5 ? rate <= .1 ? theme.green : theme.red : theme.ink, column === 0));
     });
     const regionalLis = rows.reduce((sum, item) => sum + item.current.lis, 0), regionalH = rows.reduce((sum, item) => sum + item.current.saldo, 0);
-    const regionalRate = regionalH / regionalLis * 100, regionalOld = live.previous?.totalRows;
-    const regional = ['SULBAGSEL', integer.format(regionalH), regionalOld === undefined ? '—' : integer.format(regionalOld), integer.format(regionalLis), integer.format(Math.floor(regionalLis / 1000)), percentage(regionalRate), percentage(regionalRate === 0 ? 100 : Math.min(100, .1 / regionalRate * 100))];
+    const regionalRate = regionalH / regionalLis * 100, regionalOld = comparisonDate ? rows.reduce((sum, item) => sum + (item.old ?? 0), 0) : null;
+    const regional = ['SULBAGSEL', integer.format(regionalH), regionalOld === null ? '—' : integer.format(regionalOld), integer.format(regionalLis), integer.format(Math.floor(regionalLis / 1000)), percentage(regionalRate), percentage(regionalRate === 0 ? 100 : Math.min(100, .1 / regionalRate * 100))];
     c.rect(32, 493, 1436, 72, '#dce9f3');regional.forEach((value, column) => c.text(value, x[column]!, 540, 21, theme.ink, true));
     const areas = UNSPEC_SERVICE_AREAS.map(area => {
       const branch = live.snapshot.branches[area.branch];
