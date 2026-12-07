@@ -23,10 +23,10 @@ const dashboardOrder = Object.keys(MASTER);
 const integer = new Intl.NumberFormat('id-ID');
 const xml = (value: string): string => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 
-export function buildBranchImageRows(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string): BranchImageRow[] {
+export function buildBranchImageRows(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string, comparisonDate = previousDate(date)): BranchImageRow[] {
   const current = snapshot.branches[branch], old = previous?.branches[branch];
   const master = masterForStoredBranch(branch, current.lis, date);
-  const previousMaster = old ? masterForStoredBranch(branch, old.lis, previousDate(date)) : null;
+  const previousMaster = old ? masterForStoredBranch(branch, old.lis, comparisonDate) : null;
   const row = (label: string, codes: readonly string[], level: BranchImageRow['level']): BranchImageRow => {
     const h = codes.reduce((sum, code) => sum + (current.stos[code] ?? 0), 0);
     const oldSaldo = old ? codes.reduce((sum, code) => sum + (old.stos[code] ?? 0), 0) : null;
@@ -51,8 +51,8 @@ export function buildBranchImageRows(snapshot: Snapshot, previous: Snapshot | nu
   return rows;
 }
 
-export function branchImageSvg(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string, timestamp: number): { svg: string; width: number; height: number } {
-  const rows = buildBranchImageRows(snapshot, previous, branch, date);
+export function branchImageSvg(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string, timestamp: number, comparisonDate = previousDate(date)): { svg: string; width: number; height: number } {
+  const rows = buildBranchImageRows(snapshot, previous, branch, date, comparisonDate);
   const widths = [350, 110, 110, 145, 145, 115, 130, 130, 110, 135];
   const width = widths.reduce((sum, size) => sum + size, 0) + 32;
   const rowHeight = 42, titleHeight = 94, headerHeight = 56, footerHeight = 36;
@@ -64,7 +64,7 @@ export function branchImageSvg(snapshot: Snapshot, previous: Snapshot | null, br
     `<rect width="${width}" height="${titleHeight}" fill="${ink}"/>`, text('REKAP UNSPEC · '+branch, 24, 36, '#fff', true, 'start', 25),
     text('Tanggal laporan '+date+' · '+updateLabel(timestamp, date).replace(/\n/g, ' · '), 24, 68, '#d0dfe9', false, 'start', 15),
     `<rect x="16" y="${titleHeight}" width="${width - 32}" height="${headerHeight}" fill="${ink}"/>`];
-  const headers = [['BRANCH / SERVICE AREA / STO'], ['SALDO H'], ['SALDO H-1'], ['LIS', 'PELANGGAN'], ['TARGET SALDO', '0,10%'], ['TARGET'], ['REAL H'], ['REAL H-1'], ['Δ SALDO'], ['ACHIEVED']];
+  const headers = [['BRANCH / SERVICE AREA / STO'], ['SALDO H'], previous ? ['SALDO H-1', comparisonDate] : ['SALDO H-1'], ['LIS', 'PELANGGAN'], ['TARGET SALDO', '0,10%'], ['TARGET'], ['REAL H'], ['REAL H-1'], ['Δ SALDO'], ['ACHIEVED']];
   let x = 16;
   headers.forEach((labels, index) => {
     labels.forEach((label, line) => parts.push(text(label, index === 0 ? x + 12 : x + widths[index]! - 12, titleHeight + (labels.length === 1 ? 33 : 24 + line * 18), '#fff', true, index === 0 ? 'start' : 'end', 13)));
@@ -85,18 +85,21 @@ export function branchImageSvg(snapshot: Snapshot, previous: Snapshot | null, br
   return { svg: parts.join(''), width, height };
 }
 
-export async function branchImage(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string, timestamp: number): Promise<PhotoMessage> {
-  const { svg } = branchImageSvg(snapshot, previous, branch, date, timestamp);
+export async function branchImage(snapshot: Snapshot, previous: Snapshot | null, branch: Branch, date: string, timestamp: number, comparisonDate?: string): Promise<PhotoMessage> {
+  const { svg } = branchImageSvg(snapshot, previous, branch, date, timestamp, comparisonDate);
   const png = await sharp(Buffer.from(await outlineImageText(svg))).png().toBuffer();
   return { type: 'photo', photo: 'attach://photo', caption: `📊 REKAP UNSPEC ${branch}\n${date} · Branch → Service Area → STO`,
     upload: { filename: `UNSPEC-${branch}-${date}.png`, base64: png.toString('base64') } };
 }
 
-export async function branchReportMessages(snapshot: Snapshot, previous: Snapshot | null, timestamp: number, date: string, scope: Branch | 'SEMUA', reports = renderReports(snapshot, previous, timestamp, date)): Promise<OutgoingMessage[]> {
+export async function branchReportMessages(snapshot: Snapshot, previous: Snapshot | null, timestamp: number, date: string, scope: Branch | 'SEMUA', reports = renderReports(snapshot, previous, timestamp, date), comparisonDate = previousDate(date)): Promise<OutgoingMessage[]> {
   const messages: OutgoingMessage[] = [];
   for (const branch of scope === 'SEMUA' ? BRANCHES : [scope]) {
-    const photo = await branchImage(snapshot, previous, branch, date, timestamp);
-    const full = stripReportTimestamps(reports[BRANCHES.indexOf(branch)]!);
+    const photo = await branchImage(snapshot, previous, branch, date, timestamp, comparisonDate);
+    const report = stripReportTimestamps(reports[BRANCHES.indexOf(branch)]!);
+    const full = previous && comparisonDate !== previousDate(date)
+      ? report.replace(/^(SALDO \(H-1\): .+)$/m, `$1 · ${comparisonDate}`)
+      : report;
     // Retain the full report when it fits. Compact labels/spacing for the 1,024-unit photo limit.
     const compact = full.replace('📊 SUMMARY PERFORMANSI UNSPEC – BRANCH', '📊 SUMMARY UNSPEC – BRANCH')
       .replace('🎯 TARGET MAKSIMAL: 0,10%\n', '')

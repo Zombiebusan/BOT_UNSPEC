@@ -239,7 +239,7 @@ test('UNSPEC live text/table print bypasses CSV and stale menu dates; retries re
   Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '777:test', TELEGRAM_WEBHOOK_SECRET: 'test_secret_12345678', DATABASE_URL: 'postgresql://not-connected' });
   const now = Math.floor(Date.now() / 1000), date = witaDate(now);
   const snapshot = parseSnapshot('INCIDENT,WORKZONE,SUMMARY,STATUS\nINC1,ANT,[UNSPEC],BACKEND', date);
-  const live = { date, fetchedAt: new Date(now * 1000).toISOString(), timestamp: now, snapshot, previous: null };
+  const live = { date, fetchedAt: new Date(now * 1000).toISOString(), timestamp: now, snapshot, previous: snapshot };
   const jobs = new Map<number, Job>();
   t.mock.method(Store.prototype, 'getJob', async (id: number) => jobs.get(id) ?? null);
   const latest = t.mock.method(UnspecApi.prototype, 'latest', async () => live);
@@ -340,15 +340,25 @@ test('visual menu and seven capture callback freeze real API-derived photos; ret
 
 test('UNSPEC four-branch image delivery resumes after a failed photo without resending earlier reports or refetching API', async t => {
   const original = { ...process.env };
-  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '777:test', TELEGRAM_WEBHOOK_SECRET: 'test_secret_12345678', DATABASE_URL: 'postgresql://not-connected' });
-  const timestamp = Math.floor(Date.now() / 1000), date = witaDate(timestamp);
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '777:test', TELEGRAM_WEBHOOK_SECRET: 'test_secret_12345678', DATABASE_URL: 'postgresql://not-connected', UNSPEC_API_URL: 'https://dashboard.test/api/bot/unspec', UNSPEC_API_TOKEN: 'visual-token' });
+  const timestamp = Date.parse('2026-12-07T00:37:00Z') / 1000, date = witaDate(timestamp);
   const live = { date, fetchedAt: new Date(timestamp * 1000).toISOString(), timestamp, snapshot: parseSnapshot('INCIDENT,WORKZONE\nINC1,ANT', date), previous: null };
+  const visualFetch = t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    assert.equal(url.pathname, '/api/bot/visuals');
+    return Response.json({ version: 1, requestId: url.searchParams.get('requestId'), date, fetchedAt: live.fetchedAt,
+      daily: { '2026-11-30': { ANT: 5 }, '2026-11-29': { ANT: 99 } }, monthly: {}, customers: {},
+      imjas: { weight: 6, regionalReported: 0, branch: { BONE: 0, KENDARI: 0, MAKASSAR: 0, 'PARE-PARE': 0 } } });
+  });
   let job: Job | null = null, failPhoto = true;
   const sent: OutgoingMessage[] = [];
   const latest = t.mock.method(UnspecApi.prototype, 'latest', async () => live);
   t.mock.method(Store.prototype, 'getJob', async () => job);
-  const prepare = t.mock.method(Store.prototype, 'prepareLiveUnspec', async (id: number, chat: string) => {
-    const messages = [...await branchReportMessages(live.snapshot, null, timestamp, date, 'SEMUA'), selectedLiveUnspecMenu('SEMUA', date, live.fetchedAt, false)];
+  const prepare = t.mock.method(Store.prototype, 'prepareLiveUnspec', async (id: number, chat: string, _user: string, _thread: number, scope: ValinsScope, input: LiveUnspecReport) => {
+    const comparison = input.historicalComparison;
+    assert.equal(comparison?.date, '2026-11-30');
+    assert.equal(comparison?.snapshot.branches.MAKASSAR.stos.ANT, 5);
+    assert.equal(comparison?.snapshot.branches.BONE.saldo, 0);
+    const messages = [...await branchReportMessages(input.snapshot, comparison!.snapshot, timestamp, date, scope, undefined, comparison!.date), selectedLiveUnspecMenu(scope, date, input.fetchedAt, true, comparison!.date)];
     job = { update_id: String(id), chat_id: chat, messages, delivered: 0 };
   });
   t.mock.method(Store.prototype, 'claim', async () => job);
@@ -375,10 +385,12 @@ test('UNSPEC four-branch image delivery resumes after a failed photo without res
     const frozen = structuredClone((job as unknown as Job).messages);
     assert.equal((job as unknown as Job).delivered, 1);
     assert.equal(await run(), 200);
-    assert.equal(latest.mock.callCount(), 1);assert.equal(prepare.mock.callCount(), 1);
+    assert.equal(latest.mock.callCount(), 1);assert.equal(prepare.mock.callCount(), 1);assert.equal(visualFetch.mock.callCount(), 1);
     assert.equal((job as unknown as Job).delivered, 5);
     assert.deepEqual((job as unknown as Job).messages, frozen);
     assert.deepEqual(sent.slice(2), frozen.slice(1));
+    assert.ok(frozen.some(message => typeof message !== 'string' && message.type === 'photo' && message.upload?.filename.includes('MAKASSAR') && message.caption?.includes('SALDO (H-1): 5 · 2026-11-30')));
+    assert.ok(frozen.some(message => typeof message !== 'string' && 'text' in message && message.text.includes('H-1: 2026-11-30 (tersedia)')));
     assert.equal(sent.filter(message => typeof message !== 'string' && message.type === 'photo' && message.caption?.includes('BRANCH BONE')).length, 1);
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];

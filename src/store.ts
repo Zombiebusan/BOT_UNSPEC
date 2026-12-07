@@ -171,9 +171,12 @@ export class Store {
       await tx`INSERT INTO report_preferences (chat_id, user_id, thread_id, report_type, scope, upload_date, awaiting_upload, upload_requested_at)
         VALUES (${chatId}, ${userId}, ${threadId}, 'unspec', ${scope}, ${live.date}::date, false, NULL)
         ON CONFLICT (chat_id, user_id, thread_id) DO UPDATE SET report_type = EXCLUDED.report_type, scope = EXCLUDED.scope, upload_date = EXCLUDED.upload_date, awaiting_upload = false, upload_requested_at = NULL, updated_at = NOW()`;
+      // The historical fallback is for live Branch photos; keep exact-day archive and table semantics.
+      const comparison = previous ? { date: previousDate(live.date), snapshot: previous } : live.historicalComparison;
       const messages = format === 'table'
         ? unspecTableMessages(live.snapshot, previous, live.date, morning).map(message => ({ ...message, reply_markup: selectedUnspecTableMenu(live.date, true).reply_markup }))
-        : [...await branchReportMessages(live.snapshot, previous, live.timestamp, live.date, scope, reports), selectedLiveUnspecMenu(scope, live.date, live.fetchedAt, previous !== null)];
+        : [...await branchReportMessages(live.snapshot, comparison?.snapshot ?? null, live.timestamp, live.date, scope, previous || !comparison ? reports : undefined, comparison?.date),
+          selectedLiveUnspecMenu(scope, live.date, live.fetchedAt, !!comparison, comparison?.date)];
       await tx`INSERT INTO telegram_jobs (update_id, chat_id, messages) VALUES (${updateId}, ${chatId}, ${tx.json(messages as unknown as postgres.JSONValue)})`;
     });
   }

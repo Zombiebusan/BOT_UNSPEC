@@ -10,7 +10,7 @@ import type { OutgoingMessage } from '../src/messages.js';
 import { prepareReportPhoto } from '../src/report-photo.js';
 import { UnspecApi, UnspecPendingError } from '../src/unspec-api.js';
 import { parseBotCommand, reportDocumentKind } from '../src/message-policy.js';
-import { fetchVisualHistory, renderVisualPhotos, VISUAL_KEYS, visualRequestId } from '../src/unspec-visuals.js';
+import { fetchVisualHistory, historicalUnspecComparison, renderVisualPhotos, VISUAL_KEYS, visualRequestId } from '../src/unspec-visuals.js';
 
 const HELP = [
   '📖 PANDUAN SINGKAT', '',
@@ -130,7 +130,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
               const history = await fetchVisualHistory(config, live, requestId);
               await store.prepareMessages(update.update_id, chatId, await renderVisualPhotos(history, live, action.key === 'all' ? VISUAL_KEYS : [action.key]));
             } else if (action.type === 'table') await store.prepareLiveUnspec(update.update_id, chatId, userId, threadId, 'SEMUA', live, 'table');
-            else await store.prepareLiveUnspec(update.update_id, chatId, userId, threadId, action.scope, live);
+            else {
+              let historicalComparison = null;
+              if (!live.previous) {
+                try {
+                  const history = await fetchVisualHistory(config, live, requestId);
+                  historicalComparison = historicalUnspecComparison(history, live.date);
+                } catch {
+                  console.warn('Histori pembanding UNSPEC belum dapat dimuat.');
+                }
+              }
+              await store.prepareLiveUnspec(update.update_id, chatId, userId, threadId, action.scope, { ...live, historicalComparison });
+            }
           } else await store.prepareMenu(update.update_id, chatId, userId, threadId, action);
         } else if (message.photo?.length) {
           await store.prepareMessages(update.update_id, chatId, photoReport!);

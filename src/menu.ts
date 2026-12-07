@@ -43,7 +43,7 @@ export function mainMenu(): RichMessage {
 export function liveUnspecMenu(): RichMessage {
   const button = (scope: ValinsScope, text = scope as string) => ({ text, callback_data: `live:unspec:${scope}` });
   return {
-    text: ['📊 UNSPEC — DATA API', '', 'Pilih branch, CETAK SEMUA, SULBAGSEL REPORT, atau Capture Dashboard. Bot mengambil posisi terbaru tanpa upload CSV.', '🖼 Setiap Branch mendapat satu foto tabel lengkap SA/STO dengan caption laporan. CETAK SEMUA mengirim 4 foto ber-caption.', '📸 Capture Dashboard menyediakan 7 grafik dan ringkasan terbaru dari API/histori.', '🕗 Hari operasional berganti pukul 08.00 WITA; sebelum itu tetap hari operasional kemarin.', '📈 H-1 menggunakan snapshot hari operasional sebelumnya.', '', 'CSV tetap tersedia untuk arsip dan koreksi tanggal historis.'].join('\n'),
+    text: ['📊 UNSPEC — DATA API', '', 'Pilih branch, CETAK SEMUA, SULBAGSEL REPORT, atau Capture Dashboard. Bot mengambil posisi terbaru tanpa upload CSV.', '🖼 Setiap Branch mendapat satu foto tabel lengkap SA/STO dengan caption laporan. CETAK SEMUA mengirim 4 foto ber-caption.', '📸 Capture Dashboard menyediakan 7 grafik dan ringkasan terbaru dari API/histori.', '🕗 Hari operasional berganti pukul 08.00 WITA; sebelum itu tetap hari operasional kemarin.', '📈 H-1 pada foto Branch memakai snapshot terakhir dari dashboard jika data kemarin tidak ada.', '', 'CSV tetap tersedia untuk arsip dan koreksi tanggal historis.'].join('\n'),
     reply_markup: { inline_keyboard: [
       [button('PARE-PARE'), button('BONE')], [button('KENDARI'), button('MAKASSAR')],
       [button('SEMUA', '🖨 CETAK SEMUA')],
@@ -62,10 +62,10 @@ export function visualUnspecMenu(): RichMessage {
       [{ text: '⬅️ Kembali ke UNSPEC', callback_data: 'menu:unspec' }],
     ] } };
 }
-export function selectedLiveUnspecMenu(scope: ValinsScope, date: string, fetchedAt: string, hasPrevious: boolean): RichMessage {
+export function selectedLiveUnspecMenu(scope: ValinsScope, date: string, fetchedAt: string, hasPrevious: boolean, comparisonDate = previousDate(date)): RichMessage {
   const time = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(fetchedAt));
   return {
-    text: [`✅ Pilihan: UNSPEC — ${scope === 'SEMUA' ? 'SEMUA BRANCH' : scope}`, `📅 Tanggal data: ${date}`, `🕒 Posisi API: ${time} WITA`, `📈 H-1: ${previousDate(date)} (${hasPrevious ? 'tersedia' : 'belum tersedia'})`, '', '🖼 Foto tabel beserta caption laporan sudah dicetak untuk setiap Branch.', 'Cetak Ulang mengambil posisi API terbaru.'].join('\n'),
+    text: [`✅ Pilihan: UNSPEC — ${scope === 'SEMUA' ? 'SEMUA BRANCH' : scope}`, `📅 Tanggal data: ${date}`, `🕒 Posisi API: ${time} WITA`, `📈 H-1: ${comparisonDate} (${hasPrevious ? 'tersedia' : 'belum tersedia'})`, '', '🖼 Foto tabel beserta caption laporan sudah dicetak untuk setiap Branch.', 'Cetak Ulang mengambil posisi API terbaru.'].join('\n'),
     reply_markup: { inline_keyboard: [
        [{ text: '🖨 Cetak Ulang', callback_data: `live:unspec:${scope}` }],
        [{ text: '📸 Capture Dashboard', callback_data: 'visual:menu' }],

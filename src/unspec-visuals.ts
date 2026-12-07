@@ -1,9 +1,9 @@
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { outlineImageText } from './image-font.js';
-import { BRANCHES, MASTER } from './master.js';
+import { BRANCHES, MASTER, masterForDate } from './master.js';
 import type { PhotoMessage } from './messages.js';
-import { InputError, previousDate } from './report.js';
+import { InputError, previousDate, snapshotFromWorkzoneCounts, validDate } from './report.js';
 import type { Config } from './config.js';
 import type { LiveUnspecReport } from './unspec-api.js';
 import { UNSPEC_SERVICE_AREAS } from './unspec-service-areas.js';
@@ -69,6 +69,18 @@ export async function fetchVisualHistory(config: Pick<Config, 'unspecApiUrl' | '
     if (error instanceof InputError) throw error;
     throw new InputError('Data grafik dashboard belum dapat diambil. Periksa deployment dashboard lalu coba cetak ulang.');
   }
+}
+
+function latestSavedComparisonDate(history: VisualHistory, date: string): string | undefined {
+  return Object.keys(history.daily).filter(d => d < date && validDate(d)).sort().at(-1);
+}
+
+export function historicalUnspecComparison(history: VisualHistory, date: string): LiveUnspecReport['historicalComparison'] {
+  const previous = latestSavedComparisonDate(history, date);
+  if (!previous) return null;
+  const saved = history.daily[previous]!;
+  const counts = Object.fromEntries(Object.keys(masterForDate(previous)).map(code => [code, saved[code] ?? 0]));
+  return { date: previous, snapshot: snapshotFromWorkzoneCounts(counts, previous) };
 }
 
 type Datum = { date: string; value: number; count: number };
@@ -150,7 +162,7 @@ export function visualSvg(key: VisualKey, history: VisualHistory, live: LiveUnsp
     chart(c, month, 32, 286, 1436, 530, '#18364b', 'Tren Bulanan Sulbagsel');
   } else if (key === 'performance') {
     // The dashboard compares against the latest saved snapshot before H, not necessarily yesterday.
-    const savedDate = Object.keys(history.daily).filter(date => date < live.date).sort().at(-1);
+    const savedDate = latestSavedComparisonDate(history, live.date);
     const exactDate = previousDate(live.date);
     const exact = live.previous && (!savedDate || exactDate >= savedDate) ? live.previous : null;
     const comparisonDate = exact ? exactDate : savedDate;

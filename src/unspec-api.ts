@@ -9,6 +9,7 @@ export interface LiveUnspecReport {
   timestamp: number;
   snapshot: Snapshot;
   previous: Snapshot | null;
+  historicalComparison?: { date: string; snapshot: Snapshot } | null;
   morning?: ReportMorningBaseline | null;
 }
 export class UnspecPendingError extends Error {
