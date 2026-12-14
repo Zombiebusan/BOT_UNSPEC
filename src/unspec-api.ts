@@ -9,6 +9,7 @@ export interface LiveUnspecReport {
   timestamp: number;
   snapshot: Snapshot;
   previous: Snapshot | null;
+  lisMonth?: string;
   historicalComparison?: { date: string; snapshot: Snapshot } | null;
   morning?: ReportMorningBaseline | null;
 }
@@ -31,7 +32,13 @@ export function parseLiveUnspec(value: unknown, now = Date.now(), expectedReques
   if (!Number.isFinite(time) || time > now + 60_000 || !validAge || witaDate(time / 1000) !== value.date) throw new InputError('API tidak mengembalikan snapshot terbaru dengan tanggal WITA yang sesuai.');
   const build = (part: unknown, date: string): Snapshot => {
     if (!record(part) || !record(part.countsByWorkzone) || !Number.isSafeInteger(part.total)) throw new InputError('Agregat API UNSPEC tidak valid.');
-    const snapshot = snapshotFromWorkzoneCounts(part.countsByWorkzone as Record<string, number>, date);
+    let customers: Record<string, number> | undefined;
+    if (part.lisByWorkzone !== undefined || part.lisMonth !== undefined) {
+      if (!record(part.lisByWorkzone) || typeof part.lisMonth !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(part.lisMonth) || part.lisMonth > date.slice(0, 7))
+        throw new InputError('Periode basis LIS API tidak valid.');
+      customers = part.lisByWorkzone as Record<string, number>;
+    }
+    const snapshot = snapshotFromWorkzoneCounts(part.countsByWorkzone as Record<string, number>, date, customers);
     if (snapshot.totalRows !== part.total) throw new InputError('Jumlah tiket API tidak cocok dengan rincian STO.');
     return snapshot;
   };
@@ -50,7 +57,8 @@ export function parseLiveUnspec(value: unknown, now = Date.now(), expectedReques
       || typeof part.capturedAt !== 'string' || !isMorningBaselineTime(part.capturedAt, reportDate) || !isExactMorningTime(part.capturedAt) || Date.parse(part.capturedAt) > time) throw new InputError('Acuan saldo 08.00 WITA dari API tidak valid.');
     morning = { snapshot: build(part, reportDate), capturedAt: part.capturedAt, source: 'api_08' };
   }
-  return { date: reportDate, sourceDate: value.date, fetchedAt: value.fetchedAt, timestamp: Math.floor(time / 1000), snapshot, previous, morning };
+  const lisMonth = record(value.current) && typeof value.current.lisMonth === 'string' ? value.current.lisMonth : undefined;
+  return { date: reportDate, sourceDate: value.date, fetchedAt: value.fetchedAt, timestamp: Math.floor(time / 1000), snapshot, previous, morning, ...(lisMonth ? { lisMonth } : {}) };
 }
 
 export class UnspecApi {

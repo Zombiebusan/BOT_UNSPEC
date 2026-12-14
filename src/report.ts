@@ -15,11 +15,12 @@ const decimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maxim
 export const percent = (value: number): string => `${decimal.format(value)}%`;
 export const MAX_CSV_BYTES = 10 * 1024 * 1024;
 
-export function snapshotFromWorkzoneCounts(counts: Record<string, number>, date: string): Snapshot {
+export function snapshotFromWorkzoneCounts(counts: Record<string, number>, date: string, customers?: Record<string, number>): Snapshot {
   if (!validDate(date)) throw new InputError('Tanggal laporan API tidak valid.');
   const master = masterForDate(date);
   const expected = Object.keys(master).sort();
   if (JSON.stringify(Object.keys(counts).sort()) !== JSON.stringify(expected)) throw new InputError('Mapping STO API tidak lengkap atau berbeda dari master bot.');
+  if (customers && JSON.stringify(Object.keys(customers).sort()) !== JSON.stringify(expected)) throw new InputError('Basis LIS API tidak lengkap.');
   const branches = Object.fromEntries(BRANCHES.map(branch => [branch, {
     saldo: 0, lis: 0, stos: {} as Record<string, number>, stoLis: {} as Record<string, number>
   }])) as Record<Branch, BranchSnapshot>;
@@ -28,7 +29,9 @@ export function snapshotFromWorkzoneCounts(counts: Record<string, number>, date:
     const saldo = counts[code];
     if (!Number.isSafeInteger(saldo) || saldo! < 0 || saldo! > 100_000) throw new InputError('Nilai saldo STO API tidak valid.');
     const sto = master[code]!, branch = branches[sto.branch];
-    branch.saldo += saldo!; branch.lis += sto.lis; branch.stos[code] = saldo!; branch.stoLis![code] = sto.lis;
+    const lis = customers ? customers[code]! : sto.lis;
+    if (!Number.isSafeInteger(lis) || lis <= 0 || lis > 10_000_000) throw new InputError('Nilai LIS STO API tidak valid.');
+    branch.saldo += saldo!; branch.lis += lis; branch.stos[code] = saldo!; branch.stoLis![code] = lis;
     totalRows += saldo!;
   }
   if (totalRows > 100_000) throw new InputError('Jumlah tiket API melebihi batas laporan.');

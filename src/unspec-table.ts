@@ -103,7 +103,7 @@ export function renderUnspecTableText(snapshot: Snapshot, previous: Snapshot | n
   return renderRows(rows, tableWidths(rows));
 }
 
-export function unspecTableMessages(snapshot: Snapshot, previous: Snapshot | null, date: string, morning: ReportMorningBaseline | null = null): RichMessage[] {
+export function unspecTableMessages(snapshot: Snapshot, previous: Snapshot | null, date: string, morning: ReportMorningBaseline | null = null, lisMonth?: string): RichMessage[] {
   if (!validDate(date)) throw new InputError('Tanggal tabel UNSPEC tidak valid.');
   if (morning && !isMorningBaselineTime(morning.capturedAt, date)) throw new InputError('Tanggal/jam acuan awal tidak sesuai hari operasional report.');
   const rows = buildUnspecServiceAreaRows(snapshot, previous, date, morning ? morningBalances(morning) : null), widths = tableWidths(rows);
@@ -111,7 +111,8 @@ export function unspecTableMessages(snapshot: Snapshot, previous: Snapshot | nul
   const morningLabel = morning ? (isExactMorningTime(morning.capturedAt) ? 'Acuan 08.00: terekam ' : 'Acuan awal tersedia: ')+captureLabel+' WITA' : 'Acuan awal belum tersedia';
   const compose = (padding: number): RichMessage => {
     const table = renderRows(rows, widths, padding).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return { type: 'text', parse_mode: 'HTML', text: `📊 SULBAGSEL REPORT\nTanggal data: ${date} (WITA)\nH-1: ${previousDate(date)}${previous ? '' : ' (belum tersedia)'}\n${morningLabel}\nTarget maksimal: 0,10%\n\n<pre>${table}</pre>` };
+    const lisLabel = lisMonth ? `Basis LIS: ${lisMonth}${lisMonth < date.slice(0, 7) ? ' (sementara)' : ''}\n` : '';
+    return { type: 'text', parse_mode: 'HTML', text: `📊 SULBAGSEL REPORT\nTanggal data: ${date} (WITA)\nH-1: ${previousDate(date)}${previous ? '' : ' (belum tersedia)'}\n${morningLabel}\n${lisLabel}Target maksimal: 0,10%\n\n<pre>${table}</pre>` };
   };
   for (const padding of [1, 0]) {
     const message = compose(padding);

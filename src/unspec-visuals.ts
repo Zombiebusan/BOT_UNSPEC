@@ -80,7 +80,9 @@ export function historicalUnspecComparison(history: VisualHistory, date: string)
   if (!previous) return null;
   const saved = history.daily[previous]!;
   const counts = Object.fromEntries(Object.keys(masterForDate(previous)).map(code => [code, saved[code] ?? 0]));
-  return { date: previous, snapshot: snapshotFromWorkzoneCounts(counts, previous) };
+  const month = previous.slice(0, 7);
+  const customers = month >= '2026-12' ? history.monthly[month]?.customers : undefined;
+  return { date: previous, snapshot: snapshotFromWorkzoneCounts(counts, previous, customers) };
 }
 
 type Datum = { date: string; value: number; count: number };
@@ -146,7 +148,8 @@ function imjasFor(month: Datum, value: number, weight: number) {
 }
 
 export function visualSvg(key: VisualKey, history: VisualHistory, live: LiveUnspecReport): string {
-  const series = visualSeries(history, live), subtitle = `${live.date} · Posisi API ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' }).format(new Date(live.fetchedAt))} WITA`;
+  const lisLabel = live.lisMonth ? ` · Basis LIS ${live.lisMonth}${live.lisMonth < live.date.slice(0, 7) ? ' (sementara)' : ''}` : '';
+  const series = visualSeries(history, live), subtitle = `${live.date} · Posisi API ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' }).format(new Date(live.fetchedAt))} WITA${lisLabel}`;
   const c = new Canvas(VISUAL_LABELS[key], subtitle, key === 'performance' ? 1020 : 850);
   const day = series.daily(), month = series.monthly();
   if (key === 'daily') {

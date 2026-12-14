@@ -154,7 +154,7 @@ export class Store {
       const old = await tx<{ snapshot: Snapshot }[]>`SELECT snapshot FROM daily_snapshots WHERE chat_id = ${chatId} AND report_date = ${previousDate(live.date)}::date`;
       const saved = await tx<{ snapshot: StoredUnspecSnapshot }[]>`SELECT snapshot FROM daily_snapshots WHERE chat_id = ${chatId} AND report_date = ${live.date}::date`;
       const persistedPrevious = saved[0]?.snapshot.reportPrevious;
-      const previous = old[0]?.snapshot ?? (persistedPrevious?.date === previousDate(live.date) ? persistedPrevious.snapshot : null) ?? live.previous ?? null;
+      const previous = (live.lisMonth ? live.previous : null) ?? old[0]?.snapshot ?? (persistedPrevious?.date === previousDate(live.date) ? persistedPrevious.snapshot : null) ?? live.previous ?? null;
       const morning = await this.openingIn(tx, live.date, live.fetchedAt, [baselineFromSnapshot(live.snapshot, live.fetchedAt), ...(live.morning ? [live.morning] : [])]);
       const reports = renderReports(live.snapshot, previous, live.timestamp, live.date);
       const stored: StoredUnspecSnapshot = { ...live.snapshot, reportSource: 'api', ...(morning ? { reportMorning: morning } : {}), ...(previous ? { reportPrevious: { date: previousDate(live.date), snapshot: previous } } : {}) };
@@ -174,9 +174,9 @@ export class Store {
       // The historical fallback is for live Branch photos; keep exact-day archive and table semantics.
       const comparison = previous ? { date: previousDate(live.date), snapshot: previous } : live.historicalComparison;
       const messages = format === 'table'
-        ? unspecTableMessages(live.snapshot, previous, live.date, morning).map(message => ({ ...message, reply_markup: selectedUnspecTableMenu(live.date, true).reply_markup }))
+        ? unspecTableMessages(live.snapshot, previous, live.date, morning, live.lisMonth).map(message => ({ ...message, reply_markup: selectedUnspecTableMenu(live.date, true).reply_markup }))
         : [...await branchReportMessages(live.snapshot, comparison?.snapshot ?? null, live.timestamp, live.date, scope, previous || !comparison ? reports : undefined, comparison?.date),
-          selectedLiveUnspecMenu(scope, live.date, live.fetchedAt, !!comparison, comparison?.date)];
+          selectedLiveUnspecMenu(scope, live.date, live.fetchedAt, !!comparison, comparison?.date, live.lisMonth)];
       await tx`INSERT INTO telegram_jobs (update_id, chat_id, messages) VALUES (${updateId}, ${chatId}, ${tx.json(messages as unknown as postgres.JSONValue)})`;
     });
   }

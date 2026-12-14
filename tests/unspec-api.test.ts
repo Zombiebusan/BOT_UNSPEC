@@ -58,6 +58,20 @@ test('live UNSPEC date rolls over at 08:00 WITA, including year and LIS cutoffs'
   assert.equal(started.previous!.branches.MAKASSAR.lis, 152298);
 });
 
+test('live reports use the frozen LIS for each month, including H-1 across New Year', () => {
+  const now = Date.parse('2027-01-01T00:01:00Z');
+  const monthly = Object.fromEntries(Object.entries(MASTER).map(([code, sto]) => [code, sto.lis]));
+  const input = payload(now);
+  const current = { ...input.current, lisMonth: '2027-01', lisByWorkzone: { ...monthly, ANT: 9100 } };
+  const previous = { ...input.previous, lisMonth: '2026-12', lisByWorkzone: { ...monthly, ANT: 9045 } };
+  const live = parseLiveUnspec({ ...input, current, previous }, now);
+  assert.equal(live.lisMonth, '2027-01');
+  assert.equal(live.snapshot.branches.MAKASSAR.stoLis?.ANT, 9100);
+  assert.equal(live.previous?.branches.MAKASSAR.stoLis?.ANT, 9045);
+  assert.throws(() => parseLiveUnspec({ ...input, current: { ...current, lisMonth: '2027-02' } }, now), InputError);
+  assert.throws(() => parseLiveUnspec({ ...input, current: { ...current, lisByWorkzone: { ANT: 9100 } } }, now), InputError);
+});
+
 test('live print menus require no upload and no historical date in callbacks', () => {
   const choices = liveUnspecMenu().reply_markup!.inline_keyboard.flat();
   assert.deepEqual(choices.slice(0, 5).map(button => parseMenuAction(button.callback_data)),

@@ -62,10 +62,12 @@ export function visualUnspecMenu(): RichMessage {
       [{ text: '⬅️ Kembali ke UNSPEC', callback_data: 'menu:unspec' }],
     ] } };
 }
-export function selectedLiveUnspecMenu(scope: ValinsScope, date: string, fetchedAt: string, hasPrevious: boolean, comparisonDate = previousDate(date)): RichMessage {
+export function selectedLiveUnspecMenu(scope: ValinsScope, date: string, fetchedAt: string, hasPrevious: boolean, comparisonDate = previousDate(date), lisMonth?: string): RichMessage {
   const time = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(fetchedAt));
   return {
-    text: [`✅ Pilihan: UNSPEC — ${scope === 'SEMUA' ? 'SEMUA BRANCH' : scope}`, `📅 Tanggal data: ${date}`, `🕒 Posisi API: ${time} WITA`, `📈 H-1: ${comparisonDate} (${hasPrevious ? 'tersedia' : 'belum tersedia'})`, '', '🖼 Foto tabel beserta caption laporan sudah dicetak untuk setiap Branch.', 'Cetak Ulang mengambil posisi API terbaru.'].join('\n'),
+    text: [`✅ Pilihan: UNSPEC — ${scope === 'SEMUA' ? 'SEMUA BRANCH' : scope}`, `📅 Tanggal data: ${date}`, `🕒 Posisi API: ${time} WITA`, `📈 H-1: ${comparisonDate} (${hasPrevious ? 'tersedia' : 'belum tersedia'})`,
+      ...(lisMonth ? [`👥 Basis LIS: ${lisMonth}${lisMonth < date.slice(0, 7) ? ' (sementara; basis bulan ini belum lengkap)' : ''}`] : []),
+      '', '🖼 Foto tabel beserta caption laporan sudah dicetak untuk setiap Branch.', 'Cetak Ulang mengambil posisi API terbaru.'].join('\n'),
     reply_markup: { inline_keyboard: [
        [{ text: '🖨 Cetak Ulang', callback_data: `live:unspec:${scope}` }],
        [{ text: '📸 Capture Dashboard', callback_data: 'visual:menu' }],
